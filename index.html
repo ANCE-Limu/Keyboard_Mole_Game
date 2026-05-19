@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>键盘战士 - Keyboard Warrior</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Courier New', monospace;
+            background: #0a0e1a;
+            color: #fff;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* 星空背景粒子 */
+        #stars-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .game-wrapper {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* ========== 开始画面 ========== */
+        #start-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 30px;
+            opacity: 1;
+            transition: opacity 0.6s ease;
+        }
+        #start-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .game-title {
+            font-size: 72px;
+            font-weight: 900;
+            letter-spacing: 8px;
+            background: linear-gradient(135deg, #f7971e, #ffd200);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: none;
+            filter: drop-shadow(0 0 30px rgba(255, 210, 0, 0.3));
+        }
+        .game-subtitle {
+            font-size: 20px;
+            color: #8899bb;
+            letter-spacing: 4px;
+        }
+
+        .btn-start {
+            padding: 18px 60px;
+            font-size: 26px;
+            font-weight: 700;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #f7971e, #ffd200);
+            color: #1a1a2e;
+            letter-spacing: 4px;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 0 30px rgba(255, 210, 0, 0.3);
+        }
+        .btn-start:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 50px rgba(255, 210, 0, 0.5);
+        }
+
+        .instructions {
+            text-align: center;
+            line-height: 1.8;
+            color: #667799;
+            font-size: 16px;
+        }
+        .instructions strong {
+            color: #ffd200;
+        }
+
+        /* ========== 游戏主界面 ========== */
+        #game-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        #game-screen.active {
+            display: flex;
+        }
+
+        /* 顶部信息栏 */
+        .hud {
+            display: flex;
+            gap: 50px;
+            font-size: 22px;
+            font-weight: 600;
+            padding: 10px 40px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(10px);
+        }
+        .hud-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .hud-label {
+            color: #667799;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .hud-value {
+            font-size: 28px;
+            font-weight: 800;
+        }
+        .hud-value.score {
+            color: #ffd200;
+        }
+        .hud-value.combo {
+            color: #00e5ff;
+        }
+        .hud-value.lives {
+            color: #ff4757;
+        }
+
+        /* 字母显示区域 */
+        .letter-arena {
+            position: relative;
+            width: 340px;
+            height: 340px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 30px;
+            background: radial-gradient(circle at center, rgba(255, 255, 255, 0.03), transparent);
+            border: 2px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .current-letter {
+            font-size: 180px;
+            font-weight: 900;
+            color: #fff;
+            text-transform: uppercase;
+            transition: all 0.15s ease;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 0 40px rgba(255, 210, 0, 0.4);
+        }
+        .current-letter.hit {
+            animation: hitFlash 0.3s ease;
+        }
+        .current-letter.miss {
+            animation: missShake 0.4s ease;
+        }
+
+        @keyframes hitFlash {
+            0% { transform: scale(1); color: #fff; }
+            50% { transform: scale(1.3); color: #00ff88; text-shadow: 0 0 80px rgba(0,255,136,0.8); }
+            100% { transform: scale(1); color: #fff; }
+        }
+        @keyframes missShake {
+            0% { transform: translateX(0); color: #ff4757; }
+            20% { transform: translateX(-15px); }
+            40% { transform: translateX(15px); }
+            60% { transform: translateX(-10px); }
+            80% { transform: translateX(10px); }
+            100% { transform: translateX(0); color: #ff4757; }
+        }
+
+        /* Combo 提示 */
+        .combo-popup {
+            position: absolute;
+            top: -10px;
+            right: -20px;
+            font-size: 40px;
+            font-weight: 900;
+            color: #00e5ff;
+            opacity: 0;
+            pointer-events: none;
+            text-shadow: 0 0 30px rgba(0,229,255,0.6);
+            transition: all 0.3s ease;
+        }
+        .combo-popup.show {
+            opacity: 1;
+            top: -40px;
+        }
+
+        /* 分数飘字 */
+        .float-score {
+            position: absolute;
+            font-size: 32px;
+            font-weight: 800;
+            pointer-events: none;
+            animation: floatUp 0.8s ease forwards;
+        }
+        .float-score.good { color: #00ff88; }
+        .float-score.perfect { color: #ffd700; }
+        .float-score.miss-text { color: #ff4757; }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-80px) scale(1.2); }
+        }
+
+        /* 键盘提示 */
+        .keyboard-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .key {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #445;
+            transition: all 0.15s;
+            text-transform: uppercase;
+        }
+        .key.active {
+            background: rgba(255, 210, 0, 0.25);
+            border-color: #ffd200;
+            color: #ffd200;
+            box-shadow: 0 0 20px rgba(255, 210, 0, 0.3);
+            transform: scale(1.1);
+        }
+        .key.hit-good {
+            background: rgba(0, 255, 136, 0.25);
+            border-color: #00ff88;
+            color: #00ff88;
+        }
+        .key.hit-miss {
+            background: rgba(255, 71, 87, 0.25);
+            border-color: #ff4757;
+            color: #ff4757;
+        }
+
+        /* ========== 结束画面 ========== */
+        #end-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        #end-screen.active {
+            display: flex;
+        }
+
+        .end-title {
+            font-size: 48px;
+            font-weight: 900;
+            color: #ff4757;
+            letter-spacing: 4px;
+        }
+
+        .end-stats {
+            display: flex;
+            gap: 40px;
+            margin: 10px 0;
+        }
+        .end-stat {
+            text-align: center;
+        }
+        .end-stat .stat-value {
+            font-size: 40px;
+            font-weight: 800;
+            color: #ffd200;
+        }
+        .end-stat .stat-label {
+            color: #667799;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* falloff 动画 */
+        .falloff-particle {
+            position: fixed;
+            pointer-events: none;
+            font-size: 24px;
+            font-weight: 700;
+            animation: falloff 1.2s ease forwards;
+            z-index: 10;
+        }
+        @keyframes falloff {
+            0% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+            100% { opacity: 0; transform: translateY(120px) rotate(40deg) scale(0.3); }
+        }
+
+        /* ========== 难度选择 ========== */
+        .difficulty-selector {
+            display: flex;
+            gap: 16px;
+            margin-top: 8px;
+        }
+        .diff-btn {
+            padding: 10px 28px;
+            font-size: 16px;
+            font-weight: 600;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 30px;
+            cursor: pointer;
+            background: transparent;
+            color: #667799;
+            transition: all 0.2s;
+        }
+        .diff-btn:hover {
+            border-color: rgba(255, 210, 0, 0.4);
+            color: #fff;
+        }
+        .diff-btn.selected {
+            border-color: #ffd200;
+            background: rgba(255, 210, 0, 0.1);
+            color: #ffd200;
+        }
+
+        /* ========== 暂停遮罩 ========== */
+        #pause-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 14, 26, 0.85);
+            backdrop-filter: blur(8px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            gap: 20px;
+        }
+        #pause-overlay.active {
+            display: flex;
+        }
+        .pause-title {
+            font-size: 72px;
+            font-weight: 900;
+            color: #00e5ff;
+            letter-spacing: 8px;
+            text-shadow: 0 0 40px rgba(0,229,255,0.5);
+            animation: pausePulse 1.5s ease infinite;
+        }
+        .pause-hint {
+            font-size: 20px;
+            color: #667799;
+            letter-spacing: 2px;
+        }
+        .pause-stats {
+            display: flex;
+            gap: 50px;
+            margin: 20px 0;
+            font-size: 18px;
+            color: #8899bb;
+        }
+        .pause-stat-value {
+            font-size: 32px;
+            font-weight: 800;
+            color: #ffd200;
+        }
+        @keyframes pausePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(0.98); }
+        }
+
+        /* 速度飙升提示 */
+        .speed-surge {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            font-weight: 900;
+            color: #ff4757;
+            text-shadow: 0 0 30px rgba(255, 71, 87, 0.8);
+            pointer-events: none;
+            opacity: 0;
+            animation: speedSurgeAnim 1s ease forwards;
+            z-index: 50;
+            white-space: nowrap;
+        }
+        @keyframes speedSurgeAnim {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+            70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -70%) scale(0.8); }
+        }
+
+        /* 响应式 */
+        @media (max-width: 600px) {
+            .game-title { font-size: 44px; letter-spacing: 4px; }
+            .current-letter { font-size: 120px; }
+            .letter-arena { width: 240px; height: 240px; }
+            .hud { gap: 20px; font-size: 16px; padding: 8px 20px; }
+            .hud-value { font-size: 20px; }
+            .key { width: 32px; height: 36px; font-size: 12px; }
+            .end-stats { gap: 20px; }
+            .difficulty-selector { gap: 8px; }
+            .diff-btn { padding: 8px 16px; font-size: 13px; }
+            .pause-title { font-size: 48px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 星空背景 -->
+    <canvas id="stars-canvas"></canvas>
+
+    <div class="game-wrapper">
+
+        <!-- ===== 开始画面 ===== -->
+        <div id="start-screen">
+            <div class="game-title">⚔ 键盘战士</div>
+            <div class="game-subtitle">KEYBOARD WARRIOR</div>
+            <button class="btn-start" id="btn-start">开始游戏</button>
+            <div class="difficulty-selector">
+                <button class="diff-btn" data-diff="easy">简单</button>
+                <button class="diff-btn selected" data-diff="normal">普通</button>
+                <button class="diff-btn" data-diff="hard">困难</button>
+            </div>
+            <div class="instructions">
+                屏幕上随机显示字母，用键盘按下 <strong>对应按键</strong> 即可得分<br>
+                连续命中可获得连击加分 · 按错或超时会失去生命<br>
+                按 <strong>空格键</strong> 暂停/继续 · 得分每满100分速度加快！
+            </div>
+        </div>
+
+        <!-- ===== 游戏界面 ===== -->
+        <div id="game-screen">
+            <div class="hud">
+                <div class="hud-item">
+                    <span class="hud-label">得分</span>
+                    <span class="hud-value score" id="score">0</span>
+                </div>
+                <div class="hud-item">
+                    <span class="hud-label">连击</span>
+                    <span class="hud-value combo" id="combo">0</span>
+                </div>
+                <div class="hud-item">
+                    <span class="hud-label">生命</span>
+                    <span class="hud-value lives" id="lives">♥♥♥</span>
+                </div>
+            </div>
+
+            <div class="letter-arena" id="letter-arena">
+                <div class="current-letter" id="current-letter">A</div>
+                <div class="combo-popup" id="combo-popup"></div>
+            </div>
+
+            <!-- 虚拟键盘提示 -->
+            <div id="keyboard-hint">
+                <div class="keyboard-row" id="kb-row-1"></div>
+                <div class="keyboard-row" id="kb-row-2"></div>
+                <div class="keyboard-row" id="kb-row-3"></div>
+            </div>
+        </div>
+
+        <!-- ===== 结束画面 ===== -->
+        <div id="end-screen">
+            <div class="end-title">GAME OVER</div>
+            <div class="end-stats">
+                <div class="end-stat">
+                    <div class="stat-value" id="final-score">0</div>
+                    <div class="stat-label">最终得分</div>
+                </div>
+                <div class="end-stat">
+                    <div class="stat-value" id="final-hits">0</div>
+                    <div class="stat-label">命中数</div>
+                </div>
+                <div class="end-stat">
+                    <div class="stat-value" id="final-max-combo">0</div>
+                    <div class="stat-label">最高连击</div>
+                </div>
+            </div>
+            <button class="btn-start" id="btn-restart">再来一局</button>
+        </div>
+
+        <!-- ===== 暂停画面 ===== -->
+        <div id="pause-overlay">
+            <div class="pause-title">⏸ 已暂停</div>
+            <div class="pause-stats">
+                <div style="text-align:center">
+                    <div class="pause-stat-value" id="pause-score">0</div>
+                    <div>当前得分</div>
+                </div>
+                <div style="text-align:center">
+                    <div class="pause-stat-value" id="pause-combo">0</div>
+                    <div>当前连击</div>
+                </div>
+                <div style="text-align:center">
+                    <div class="pause-stat-value" id="pause-level">1</div>
+                    <div>速度等级</div>
+                </div>
+            </div>
+            <div class="pause-hint">再次按 <strong style="color:#00e5ff">空格键</strong> 继续游戏</div>
+        </div>
+
+    </div>
+
+    <script>
+        // ============================================
+        //  键盘战士  -  核心游戏逻辑
+        // ============================================
+
+        // ---------- 星空背景 ----------
+        const starsCanvas = document.getElementById('stars-canvas');
+        const ctx = starsCanvas.getContext('2d');
+        let stars = [];
+
+        function resizeStars() {
+            starsCanvas.width = window.innerWidth;
+            starsCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeStars);
+        resizeStars();
+
+        function initStars(count = 150) {
+            stars = [];
+            for (let i = 0; i < count; i++) {
+                stars.push({
+                    x: Math.random() * starsCanvas.width,
+                    y: Math.random() * starsCanvas.height,
+                    size: Math.random() * 2 + 0.5,
+                    speed: Math.random() * 0.3 + 0.05,
+                    alpha: Math.random() * 0.6 + 0.4,
+                });
+            }
+        }
+
+        function drawStars() {
+            ctx.clearRect(0, 0, starsCanvas.width, starsCanvas.height);
+            for (const s of stars) {
+                s.y -= s.speed;
+                if (s.y < -5) {
+                    s.y = starsCanvas.height + 5;
+                    s.x = Math.random() * starsCanvas.width;
+                }
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                ctx.fill();
+            }
+            requestAnimationFrame(drawStars);
+        }
+
+        initStars();
+        drawStars();
+
+        // ---------- DOM 引用 ----------
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const endScreen = document.getElementById('end-screen');
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const currentLetterEl = document.getElementById('current-letter');
+        const letterArena = document.getElementById('letter-arena');
+        const scoreEl = document.getElementById('score');
+        const comboEl = document.getElementById('combo');
+        const livesEl = document.getElementById('lives');
+        const comboPopup = document.getElementById('combo-popup');
+
+        const finalScore = document.getElementById('final-score');
+        const finalHits = document.getElementById('final-hits');
+        const finalMaxCombo = document.getElementById('final-max-combo');
+
+        const pauseScoreEl = document.getElementById('pause-score');
+        const pauseComboEl = document.getElementById('pause-combo');
+        const pauseLevelEl = document.getElementById('pause-level');
+
+        const btnStart = document.getElementById('btn-start');
+        const btnRestart = document.getElementById('btn-restart');
+        const diffBtns = document.querySelectorAll('.diff-btn');
+
+        // ---------- 中文拼音字母频率权重表 ----------
+        // 基于汉语拼音声母/韵母出现频率分配权重
+        // 高频拼音字母 (声母: b/p/m/f/d/t/n/l/g/k/h/j/q/x/zh/ch/sh/r/z/c/s/y/w, 韵母: a/o/e/i/u/ai/...)
+        // 这里用26个字母的出现概率模拟中文打字常用字母
+        const PINYIN_WEIGHTS = {
+            a: 8,  b: 5,  c: 5,  d: 7,  e: 3,  f: 3,  g: 5,  h: 7,
+            i: 8,  j: 4,  k: 3,  l: 7,  m: 5,  n: 9,  o: 3,  p: 4,
+            q: 3,  r: 6,  s: 7,  t: 8,  u: 4,  v: 1,  w: 6,  x: 3,
+            y: 6,  z: 5,
+        };
+
+        // 构建加权字母池（每个字母重复其权重次数）
+        function buildWeightedPool() {
+            const pool = [];
+            for (const [letter, weight] of Object.entries(PINYIN_WEIGHTS)) {
+                for (let i = 0; i < weight; i++) {
+                    pool.push(letter);
+                }
+            }
+            return pool;
+        }
+
+        const letterPool = buildWeightedPool();
+
+        // ---------- 难度配置 ----------
+        const DIFFICULTY = {
+            easy: { interval: 2200, perfectWindow: 600, lives: 5 },
+            normal: { interval: 1500, perfectWindow: 400, lives: 3 },
+            hard:   { interval:  900, perfectWindow: 250, lives: 2 },
+        };
+
+        let selectedDifficulty = 'normal';
+
+        diffBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                diffBtns.forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                selectedDifficulty = btn.dataset.diff;
+            });
+        });
+
+        // ---------- 游戏状态 ----------
+        let state = {
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            hits: 0,
+            lives: 3,
+            currentLetter: '',
+            isRunning: false,
+            isGameOver: false,
+            isPaused: false,
+            timeoutId: null,
+            resumeTimeoutId: null,
+            config: DIFFICULTY[selectedDifficulty],
+            currentInterval: 1500,
+            speedLevel: 1,
+            lastHundred: 0,
+        };
+
+        // ---------- 键盘映射 ----------
+        const KB_ROWS = [
+            ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+            ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+            ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
+        ];
+
+        const keyElements = {};
+
+        function buildKeyboard() {
+            KB_ROWS.forEach((row, ri) => {
+                const container = document.getElementById(`kb-row-${ri + 1}`);
+                container.innerHTML = '';
+                row.forEach(ch => {
+                    const el = document.createElement('div');
+                    el.className = 'key';
+                    el.textContent = ch.toUpperCase();
+                    container.appendChild(el);
+                    keyElements[ch] = el;
+                });
+            });
+        }
+        buildKeyboard();
+
+        // ---------- 工具函数 ----------
+        function randomLetter() {
+            // 基于拼音权重的随机字母，低频连续重复
+            let letter;
+            let attempts = 0;
+            do {
+                letter = letterPool[Math.floor(Math.random() * letterPool.length)];
+                attempts++;
+            } while (letter === state.currentLetter && attempts < 10);
+            return letter;
+        }
+
+        function livesToString(n) {
+            return '♥'.repeat(Math.max(0, n)) + '♡'.repeat(Math.max(0, state.config.lives - Math.max(0, n)));
+        }
+
+        function updateHUD() {
+            scoreEl.textContent = state.score;
+            comboEl.textContent = state.combo;
+            livesEl.textContent = livesToString(state.lives);
+        }
+
+        // ---------- 速度等级检查 ----------
+        function checkSpeedSurge() {
+            const hundred = Math.floor(state.score / 100);
+            if (hundred > state.lastHundred) {
+                state.lastHundred = hundred;
+                state.speedLevel = hundred + 1;
+
+                // 每次整百，速度无规律地加快
+                // 每级减少 8%~18% 的时间（随机），模拟中文打字节奏不规律感
+                const reduction = 0.08 + Math.random() * 0.10;
+                state.currentInterval = Math.max(300, Math.floor(state.currentInterval * (1 - reduction)));
+
+                showSpeedSurge(hundred + 1);
+                return true;
+            }
+            return false;
+        }
+
+        function showSpeedSurge(level) {
+            // 避免多次叠加
+            const existing = letterArena.querySelector('.speed-surge');
+            if (existing) existing.remove();
+
+            const el = document.createElement('div');
+            el.className = 'speed-surge';
+            el.textContent = `⚡ 速度 ×${level}!`;
+            letterArena.appendChild(el);
+            setTimeout(() => el.remove(), 1100);
+        }
+
+        // ---------- 飘字效果 ----------
+        function spawnFloat(text, className, target) {
+            const el = document.createElement('div');
+            el.className = `float-score ${className}`;
+            el.textContent = text;
+            const rect = (target || letterArena).getBoundingClientRect();
+            el.style.left = (rect.left + rect.width / 2 - 30) + 'px';
+            el.style.top = (rect.top + 20) + 'px';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+
+        // ---------- 掉落粒子 ----------
+        function spawnFalloff(letter) {
+            const rect = letterArena.getBoundingClientRect();
+            for (let i = 0; i < 4; i++) {
+                const el = document.createElement('div');
+                el.className = 'falloff-particle';
+                el.textContent = letter.toUpperCase();
+                el.style.left = (rect.left + Math.random() * rect.width - 20) + 'px';
+                el.style.top = (rect.top + Math.random() * 40) + 'px';
+                el.style.color = `hsl(${Math.random() * 40 + 350}, 80%, 60%)`;
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 1300);
+            }
+        }
+
+        // ---------- 生命周期 ----------
+        function showLetter(letter) {
+            state.currentLetter = letter;
+            currentLetterEl.textContent = letter.toUpperCase();
+            currentLetterEl.className = 'current-letter';
+
+            Object.values(keyElements).forEach(el => el.className = 'key');
+            if (keyElements[letter]) {
+                keyElements[letter].className = 'key active';
+            }
+        }
+
+        function nextLetter() {
+            if (!state.isRunning || state.isGameOver || state.isPaused) return;
+
+            // 超时：错过当前字母
+            if (state.currentLetter) {
+                onMiss();
+                return;
+            }
+
+            const letter = randomLetter();
+            showLetter(letter);
+
+            // 每次出字母时检查速度
+            checkSpeedSurge();
+
+            // 当前实际超时 = 基础间隔 * (1 + 随机抖动 ±15%)
+            // 模拟中文打字不规律的时间节奏
+            const jitter = 0.85 + Math.random() * 0.30;
+            const actualTimeout = Math.floor(state.currentInterval * jitter);
+
+            state.timeoutId = setTimeout(() => {
+                if (state.isRunning && !state.isGameOver && !state.isPaused && state.currentLetter) {
+                    onMiss();
+                }
+            }, actualTimeout);
+        }
+
+        function onMiss() {
+            if (!state.isRunning || state.isGameOver || state.isPaused) return;
+
+            clearTimeout(state.timeoutId);
+
+            const missed = state.currentLetter;
+            if (missed) {
+                spawnFalloff(missed);
+                spawnFloat('✗ 超时', 'miss-text', letterArena);
+                if (keyElements[missed]) {
+                    keyElements[missed].className = 'key hit-miss';
+                    setTimeout(() => {
+                        if (keyElements[missed]) keyElements[missed].className = 'key';
+                    }, 300);
+                }
+            }
+
+            state.combo = 0;
+            comboPopup.classList.remove('show');
+
+            state.lives -= 1;
+            currentLetterEl.className = 'current-letter miss';
+            updateHUD();
+
+            if (state.lives <= 0) {
+                gameOver();
+                return;
+            }
+
+            state.currentLetter = '';
+            state.resumeTimeoutId = setTimeout(() => {
+                if (state.isRunning && !state.isGameOver && !state.isPaused) nextLetter();
+            }, 400);
+        }
+
+        function onHit(letter) {
+            if (!state.isRunning || state.isGameOver || state.isPaused) return;
+            if (state.currentLetter !== letter) return;
+
+            clearTimeout(state.timeoutId);
+
+            const baseScore = 10;
+            state.combo += 1;
+            if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+            state.hits += 1;
+
+            const comboBonus = Math.min(state.combo - 1, 20) * 2;
+            const totalPoints = baseScore + comboBonus;
+            state.score += totalPoints;
+
+            // 连击弹出
+            if (state.combo >= 3) {
+                comboPopup.textContent = `🔥 ${state.combo}连击!`;
+                comboPopup.className = 'combo-popup show';
+                setTimeout(() => comboPopup.classList.remove('show'), 600);
+            }
+
+            let floatClass = 'good';
+            let floatText = `+${totalPoints}`;
+            if (state.combo >= 5) { floatClass = 'perfect'; floatText = `+${totalPoints} 🔥`; }
+            spawnFloat(floatText, floatClass, letterArena);
+
+            currentLetterEl.className = 'current-letter hit';
+            if (keyElements[letter]) {
+                keyElements[letter].className = 'key hit-good';
+                setTimeout(() => {
+                    if (keyElements[letter]) keyElements[letter].className = 'key';
+                }, 300);
+            }
+
+            updateHUD();
+
+            state.currentLetter = '';
+            state.resumeTimeoutId = setTimeout(() => {
+                if (state.isRunning && !state.isGameOver && !state.isPaused) nextLetter();
+            }, 200);
+        }
+
+        // ---------- 暂停 / 恢复 ----------
+        function pauseGame() {
+            if (!state.isRunning || state.isGameOver || state.isPaused) return;
+
+            state.isPaused = true;
+            clearTimeout(state.timeoutId);
+            clearTimeout(state.resumeTimeoutId);
+
+            pauseScoreEl.textContent = state.score;
+            pauseComboEl.textContent = state.combo;
+            pauseLevelEl.textContent = state.speedLevel;
+            pauseOverlay.classList.add('active');
+        }
+
+        function resumeGame() {
+            if (!state.isRunning || state.isGameOver || !state.isPaused) return;
+
+            state.isPaused = false;
+            pauseOverlay.classList.remove('active');
+
+            // 恢复后短暂延迟再出字母
+            state.resumeTimeoutId = setTimeout(() => {
+                if (state.isRunning && !state.isGameOver && !state.isPaused) nextLetter();
+            }, 300);
+        }
+
+        function gameOver() {
+            state.isGameOver = true;
+            state.isRunning = false;
+            clearTimeout(state.timeoutId);
+            clearTimeout(state.resumeTimeoutId);
+            pauseOverlay.classList.remove('active');
+
+            currentLetterEl.textContent = '☠';
+            currentLetterEl.style.fontSize = '120px';
+
+            finalScore.textContent = state.score;
+            finalHits.textContent = state.hits;
+            finalMaxCombo.textContent = state.maxCombo;
+
+            setTimeout(() => {
+                gameScreen.classList.remove('active');
+                gameScreen.style.display = 'none';
+                endScreen.classList.add('active');
+                endScreen.style.display = 'flex';
+                currentLetterEl.style.fontSize = '180px';
+            }, 800);
+        }
+
+        // ---------- 键盘监听 ----------
+        function handleKeyDown(e) {
+            if (e.repeat) return;
+
+            // 空格键：暂停/恢复
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (state.isRunning && !state.isGameOver) {
+                    if (state.isPaused) {
+                        resumeGame();
+                    } else {
+                        pauseGame();
+                    }
+                }
+                return;
+            }
+
+            const key = e.key.toLowerCase();
+            if (!/^[a-z]$/.test(key)) return;
+            e.preventDefault();
+
+            if (!state.isRunning || state.isGameOver || state.isPaused) return;
+
+            if (keyElements[key]) {
+                keyElements[key].className = 'key active';
+                setTimeout(() => {
+                    if (keyElements[key] && keyElements[key].className.includes('active')) {
+                        keyElements[key].className = 'key';
+                    }
+                }, 150);
+            }
+
+            if (state.currentLetter === key) {
+                onHit(key);
+            } else {
+                spawnFloat('✗', 'miss-text', letterArena);
+                if (keyElements[key]) {
+                    keyElements[key].className = 'key hit-miss';
+                    setTimeout(() => {
+                        if (keyElements[key]) keyElements[key].className = 'key';
+                    }, 300);
+                }
+                if (state.combo > 0) {
+                    state.combo = 0;
+                    comboPopup.classList.remove('show');
+                    updateHUD();
+                }
+            }
+        }
+
+        document.addEventListener('keydown', handleKeyDown);
+
+        // ---------- 开始 / 重置 ----------
+        function startGame(diff) {
+            const config = DIFFICULTY[diff];
+            pauseOverlay.classList.remove('active');
+
+            state = {
+                score: 0,
+                combo: 0,
+                maxCombo: 0,
+                hits: 0,
+                lives: config.lives,
+                currentLetter: '',
+                isRunning: true,
+                isGameOver: false,
+                isPaused: false,
+                timeoutId: null,
+                resumeTimeoutId: null,
+                config,
+                currentInterval: config.interval,
+                speedLevel: 1,
+                lastHundred: 0,
+            };
+
+            startScreen.classList.add('hidden');
+            endScreen.classList.remove('active');
+            endScreen.style.display = 'none';
+            gameScreen.style.display = 'flex';
+            gameScreen.classList.add('active');
+
+            updateHUD();
+            comboPopup.classList.remove('show');
+            currentLetterEl.className = 'current-letter';
+            currentLetterEl.style.fontSize = '180px';
+            Object.values(keyElements).forEach(el => el.className = 'key');
+
+            setTimeout(() => nextLetter(), 300);
+        }
+
+        btnStart.addEventListener('click', () => {
+            startGame(selectedDifficulty);
+        });
+
+        btnRestart.addEventListener('click', () => {
+            endScreen.classList.remove('active');
+            endScreen.style.display = 'none';
+            startScreen.classList.remove('hidden');
+        });
+
+        console.log('⚔ 键盘战士 - Keyboard Warrior 已加载!');
+        console.log('按 A-Z 键击落字母 · 空格键暂停/继续');
+    </script>
+</body>
+</html>
